@@ -1,0 +1,29 @@
+[package]
+name = "fillscreen"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Display a solid color on any monitor — blank spare screens on a video call, or turn one into a soft key light"
+authors = ["Jeffrey T. Peckham <abic@ophymx.com>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ophymx/fillscreen"
+readme = "README.md"
+keywords = ["monitor", "keylight", "display", "screen", "gui"]
+categories = ["command-line-utilities", "multimedia"]
+
+# A portable single binary: no installer, no runtime data files.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+egui = "0.36"
+egui-wgpu = "0.36"
+egui-winit = "0.36"
+keepawake = "0.6"
+pollster = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = "30"
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
