@@ -181,14 +181,14 @@ impl ApplicationHandler for App {
             egui_state,
             renderer,
         });
-        // Restore whatever was switched on last time.
-        let previously_on: Vec<String> = self
-            .monitors
-            .iter()
-            .filter(|m| self.config.get(&m.key).is_some_and(|s| s.enabled))
-            .map(|m| m.key.clone())
-            .collect();
-        for key in previously_on {
+        // Restoring what was switched on last time is the same decision a
+        // rescan makes, with nothing open yet.
+        let present: Vec<String> = self.monitors.iter().map(|m| m.key.clone()).collect();
+        let config = &self.config;
+        let plan = monitor::reconcile(&[], &present, |key| {
+            config.get(key).is_some_and(|s| s.enabled)
+        });
+        for key in plan.to_open {
             self.show_panel(event_loop, &key);
         }
     }
@@ -556,27 +556,22 @@ impl App {
         }
     }
 
-    /// Re-enumerate displays, closing panels whose monitor went away.
+    /// Re-enumerate displays and make the panels on screen match what is
+    /// actually attached. See [`monitor::reconcile`] for the decision itself.
     fn rescan(&mut self, event_loop: &ActiveEventLoop) {
         self.monitors = monitor::enumerate(event_loop);
 
-        let stale: Vec<String> = self
-            .panel_ids
-            .keys()
-            .filter(|key| !self.monitors.iter().any(|m| &&m.key == key))
-            .cloned()
-            .collect();
-        for key in stale {
+        let open: Vec<String> = self.panel_ids.keys().cloned().collect();
+        let present: Vec<String> = self.monitors.iter().map(|m| m.key.clone()).collect();
+        let config = &self.config;
+        let plan = monitor::reconcile(&open, &present, |key| {
+            config.get(key).is_some_and(|s| s.enabled)
+        });
+
+        for key in plan.to_close {
             self.hide_panel(&key);
         }
-
-        let should_be_on: Vec<String> = self
-            .monitors
-            .iter()
-            .filter(|m| self.config.get(&m.key).is_some_and(|s| s.enabled))
-            .map(|m| m.key.clone())
-            .collect();
-        for key in should_be_on {
+        for key in plan.to_open {
             self.show_panel(event_loop, &key);
         }
 
