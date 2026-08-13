@@ -128,37 +128,49 @@ impl WindowSurface {
     }
 
     /// Acquire the next frame, recovering from the usual transient surface errors.
-    pub fn acquire(&mut self, gpu: &Gpu) -> Option<wgpu::SurfaceTexture> {
+    pub fn acquire(&mut self, gpu: &Gpu) -> Frame {
         if !self.configured {
-            return None;
+            return Frame::Skip;
         }
         use wgpu::CurrentSurfaceTexture as Acquired;
 
         match self.surface.get_current_texture() {
-            Acquired::Success(frame) => Some(frame),
+            Acquired::Success(frame) => Frame::Ready(frame),
             Acquired::Suboptimal(frame) => {
                 // Usable now; reconfigure so the next frame is a clean match.
                 self.surface.configure(&gpu.device, &self.config);
-                Some(frame)
+                Frame::Ready(frame)
             }
             Acquired::Outdated | Acquired::Lost => {
-                // Reconfigure and let the next redraw request pick it up.
+                // The swapchain is stale. Reconfigure and ask to be redrawn: this
+                // is a transient refresh, not a reason to stop painting.
                 self.surface.configure(&gpu.device, &self.config);
-                None
+                Frame::Retry
             }
-            Acquired::Timeout | Acquired::Occluded => None,
+            // No drawable right now: the window is occluded, minimized, or between
+            // frames. Don't spin retrying — macOS in particular hands us `Occluded`
+            // for a fullscreen panel until it is actually on screen, and a
+            // `WindowEvent::Occluded(false)` will drive the redraw once it is.
+            Acquired::Timeout | Acquired::Occluded => Frame::Skip,
             Acquired::Validation => {
                 eprintln!("fillscreen: dropping a frame after a surface validation error");
-                None
+                Frame::Skip
             }
         }
     }
 
     /// Fill the whole window with one sRGB color. This is the entire render path
     /// for a panel window.
-    pub fn fill(&mut self, gpu: &Gpu, srgb: [f32; 3]) {
-        let Some(frame) = self.acquire(gpu) else {
-            return;
+    ///
+    /// Returns `true` when the frame was dropped in a way that a fresh redraw
+    /// request should retry (a transient swapchain refresh). Occlusion returns
+    /// `false`: nothing to draw into yet, and a visibility event will bring us
+    /// back rather than a busy retry loop.
+    pub fn fill(&mut self, gpu: &Gpu, srgb: [f32; 3]) -> bool {
+        let frame = match self.acquire(gpu) {
+            Frame::Ready(frame) => frame,
+            Frame::Retry => return true,
+            Frame::Skip => return false,
         };
 
         let view = frame
@@ -186,7 +198,20 @@ impl WindowSurface {
 
         gpu.queue.submit(Some(encoder.finish()));
         gpu.queue.present(frame);
+        false
     }
+}
+
+/// The outcome of asking the swapchain for the next frame to render into.
+pub enum Frame {
+    /// A frame is ready to draw into.
+    Ready(wgpu::SurfaceTexture),
+    /// The swapchain was stale and has been reconfigured; the draw should be
+    /// retried with a fresh redraw request.
+    Retry,
+    /// No drawable is available right now (occluded, minimized, or between
+    /// frames). Wait for a visibility event instead of spinning.
+    Skip,
 }
 
 /// Pick the surface format to render into, falling back to `default`.

@@ -24,7 +24,7 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 use config::Config;
-use gpu::{Gpu, WindowSurface};
+use gpu::{Frame, Gpu, WindowSurface};
 use monitor::MonitorInfo;
 
 const HELP: &str = "\
@@ -240,6 +240,14 @@ impl App {
             }
             // Switching away to the call app is a good moment to bank any
             // slider tweaks that haven't been written yet.
+            // A window that was covered (a panel taking its display, or the call
+            // app in front) can miss the redraws it needed. macOS hands us no
+            // drawable while occluded, so repaint once it is back on screen.
+            WindowEvent::Occluded(false) => {
+                if let Some(control) = self.control.as_ref() {
+                    control.window.request_redraw();
+                }
+            }
             WindowEvent::Focused(false) => self.flush_config(),
             WindowEvent::Resized(size) => {
                 if let (Some(gpu), Some(control)) = (self.gpu.as_ref(), self.control.as_mut()) {
@@ -269,11 +277,23 @@ impl App {
 
     fn panel_event(&mut self, window_id: WindowId, event: WindowEvent) {
         match event {
+            // The panel opens borderless-fullscreen, and macOS reports it as
+            // occluded — handing back no drawable — until it is actually on
+            // screen. The redraw requested at creation lands in that window and
+            // is dropped, so the panel would stay its undrawn default grey. Paint
+            // it the moment it becomes visible.
+            WindowEvent::Occluded(false) => {
+                if let Some(panel) = self.panels.get(&window_id) {
+                    panel.window.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 if let (Some(gpu), Some(panel)) =
                     (self.gpu.as_ref(), self.panels.get_mut(&window_id))
+                    && panel.surface.fill(gpu, panel.color)
                 {
-                    panel.surface.fill(gpu, panel.color);
+                    // A transient swapchain refresh — try again next frame.
+                    panel.window.request_redraw();
                 }
             }
             WindowEvent::Resized(size) => {
@@ -363,9 +383,16 @@ impl App {
             .get(&egui::ViewportId::ROOT)
             .map(|viewport| viewport.repaint_delay);
 
-        let Some(frame) = control.surface.acquire(gpu) else {
-            control.window.request_redraw();
-            return (actions, None);
+        let frame = match control.surface.acquire(gpu) {
+            Frame::Ready(frame) => frame,
+            // Stale swapchain: reconfigured, so ask for one more frame.
+            Frame::Retry => {
+                control.window.request_redraw();
+                return (actions, None);
+            }
+            // Occluded — don't spin requesting redraws we can't satisfy. A
+            // `WindowEvent::Occluded(false)` will bring us back.
+            Frame::Skip => return (actions, None),
         };
 
         let (width, height) = control.surface.size();
