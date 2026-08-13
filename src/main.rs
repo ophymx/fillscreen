@@ -21,11 +21,14 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowAttributes, WindowId};
 
 use config::Config;
 use gpu::{Gpu, WindowSurface};
 use monitor::MonitorInfo;
+
+/// Matches the installed desktop entry, `io.github.ophymx.fillscreen.desktop`.
+const APP_ID: &str = "io.github.ophymx.fillscreen";
 
 const HELP: &str = "\
 fillscreen — display a solid color on any monitor
@@ -88,6 +91,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Tag a window with the identity the desktop shell looks for.
+///
+/// A packaged install ships `io.github.ophymx.fillscreen.desktop`, and the
+/// shell binds that entry's name and icon to a window by matching the Wayland
+/// `app_id` — or the class half of X11's `WM_CLASS` — against `StartupWMClass`.
+/// Without this the taskbar shows an unnamed generic entry beside the launcher
+/// icon instead of on it.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+fn with_app_id(attributes: WindowAttributes) -> WindowAttributes {
+    use winit::platform::wayland::WindowAttributesExtWayland;
+    use winit::platform::x11::WindowAttributesExtX11;
+
+    // Both extension traits spell this `with_name`, so call them by path.
+    let attributes = WindowAttributesExtWayland::with_name(attributes, APP_ID, "fillscreen");
+    WindowAttributesExtX11::with_name(attributes, APP_ID, "fillscreen")
+}
+
+/// Windows and macOS identify an app by its bundle or executable, not a class
+/// string set at window creation.
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+)))]
+fn with_app_id(attributes: WindowAttributes) -> WindowAttributes {
+    attributes
+}
+
 struct ControlWindow {
     window: Arc<Window>,
     surface: WindowSurface,
@@ -135,10 +174,12 @@ impl ApplicationHandler for App {
 
         self.monitors = monitor::enumerate(event_loop);
 
-        let attributes = Window::default_attributes()
-            .with_title("fillscreen")
-            .with_inner_size(winit::dpi::LogicalSize::new(430.0, 660.0))
-            .with_min_inner_size(winit::dpi::LogicalSize::new(360.0, 320.0));
+        let attributes = with_app_id(
+            Window::default_attributes()
+                .with_title("fillscreen")
+                .with_inner_size(winit::dpi::LogicalSize::new(430.0, 660.0))
+                .with_min_inner_size(winit::dpi::LogicalSize::new(360.0, 320.0)),
+        );
 
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
@@ -479,11 +520,13 @@ impl App {
         // Fullscreening onto an explicit monitor handle is the portable
         // placement primitive — Wayland won't honor an absolute position, but it
         // will fullscreen a surface onto the output we name.
-        let attributes = Window::default_attributes()
-            .with_title(format!("fillscreen — {}", monitor.label))
-            .with_decorations(false)
-            .with_resizable(false)
-            .with_fullscreen(Some(Fullscreen::Borderless(Some(monitor.handle.clone()))));
+        let attributes = with_app_id(
+            Window::default_attributes()
+                .with_title(format!("fillscreen — {}", monitor.label))
+                .with_decorations(false)
+                .with_resizable(false)
+                .with_fullscreen(Some(Fullscreen::Borderless(Some(monitor.handle.clone())))),
+        );
 
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),

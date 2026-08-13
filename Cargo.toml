@@ -7,15 +7,108 @@ description = "Display a solid color on any monitor — blank spare screens on a
 authors = ["Jeffrey T. Peckham <abic@ophymx.com>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ophymx/fillscreen"
+homepage = "https://github.com/ophymx/fillscreen"
 readme = "README.md"
 keywords = ["monitor", "keylight", "display", "screen", "gui"]
 categories = ["command-line-utilities", "multimedia"]
+
+[package.metadata.wix]
+upgrade-guid = "456B7968-C9B0-49BE-92E8-A454FF727216"
+path-guid = "E2EC9D93-A2F9-487C-84CB-561884FA25ED"
+license = false
+eula = false
+
+# ---------------------------------------------------------------------------
+# Desktop packaging
+#
+# The binary stays self-contained; these only add the desktop-integration
+# wrapping — a launcher entry and an icon — so the app can be found somewhere
+# other than a shell. `assets/` holds the shared icon and desktop entry.
+# ---------------------------------------------------------------------------
+
+[package.metadata.deb]
+maintainer = "Jeffrey T. Peckham <abic@ophymx.com>"
+copyright = "2026, Jeffrey T. Peckham"
+license-file = ["LICENSE-MIT", "0"]
+section = "utils"
+priority = "optional"
+extended-description = """\
+Blank the monitors you are not using during a video call, or turn a spare \
+display into a soft key light so you are better lit on camera. Panels are \
+placed by naming the output to fullscreen onto, so they land on the display \
+you picked under X11 and Wayland alike."""
+# `cargo deb` rewrites this prefix to target/<triple>/release when passed --target.
+assets = [
+    ["target/release/fillscreen", "usr/bin/", "755"],
+    ["assets/io.github.ophymx.fillscreen.desktop", "usr/share/applications/", "644"],
+    ["assets/fillscreen.svg", "usr/share/icons/hicolor/scalable/apps/io.github.ophymx.fillscreen.svg", "644"],
+    ["assets/icons/16x16.png", "usr/share/icons/hicolor/16x16/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/32x32.png", "usr/share/icons/hicolor/32x32/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/48x48.png", "usr/share/icons/hicolor/48x48/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/64x64.png", "usr/share/icons/hicolor/64x64/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/128x128.png", "usr/share/icons/hicolor/128x128/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/256x256.png", "usr/share/icons/hicolor/256x256/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["assets/icons/512x512.png", "usr/share/icons/hicolor/512x512/apps/io.github.ophymx.fillscreen.png", "644"],
+    ["README.md", "usr/share/doc/fillscreen/README.md", "644"],
+    ["LICENSE-APACHE", "usr/share/doc/fillscreen/LICENSE-APACHE", "644"],
+]
+# Every windowing and GPU library is loaded with dlopen, so none of them show
+# up in the ELF and `$auto` alone would declare a package that depends on
+# nothing but libc. They have to be listed by hand.
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxi6, libxrandr2"
+recommends = "libvulkan1, mesa-vulkan-drivers"
+
+[package.metadata.generate-rpm]
+summary = "Display a solid color on any monitor"
+assets = [
+    { source = "target/release/fillscreen", dest = "/usr/bin/fillscreen", mode = "755" },
+    { source = "assets/io.github.ophymx.fillscreen.desktop", dest = "/usr/share/applications/io.github.ophymx.fillscreen.desktop", mode = "644" },
+    { source = "assets/fillscreen.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.ophymx.fillscreen.svg", mode = "644" },
+    { source = "assets/icons/16x16.png", dest = "/usr/share/icons/hicolor/16x16/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/48x48.png", dest = "/usr/share/icons/hicolor/48x48/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/64x64.png", dest = "/usr/share/icons/hicolor/64x64/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/256x256.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "assets/icons/512x512.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.ophymx.fillscreen.png", mode = "644" },
+    { source = "README.md", dest = "/usr/share/doc/fillscreen/README.md", mode = "644", doc = true },
+    { source = "LICENSE-MIT", dest = "/usr/share/licenses/fillscreen/LICENSE-MIT", mode = "644", doc = true },
+    { source = "LICENSE-APACHE", dest = "/usr/share/licenses/fillscreen/LICENSE-APACHE", mode = "644", doc = true },
+]
+# Deliberately no `[package.metadata.generate-rpm.requires]`: the same dlopen
+# libraries the .deb lists by hand are named differently on Fedora and on
+# openSUSE, and a package that names them wrongly refuses to install rather
+# than merely under-declaring. Any graphical rpm system already has them.
+
+[package.metadata.packager]
+product-name = "fillscreen"
+identifier = "io.github.ophymx.fillscreen"
+category = "Utility"
+icons = ["assets/fillscreen.icns", "assets/fillscreen.ico", "assets/icons/*.png"]
+out-dir = "target/packager"
+formats = ["app", "dmg"]
+long-description = """\
+Blank the monitors you are not using during a video call, or turn a spare \
+display into a soft key light so you are better lit on camera."""
+
+[package.metadata.packager.macos]
+minimum-system-version = "10.13"
 
 # A portable single binary: no installer, no runtime data files.
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
+# Not gated on `cfg(windows)`: for a build dependency that would mean the host,
+# and build.rs keys off the target instead so cross-builds get the icon too.
+[build-dependencies]
+winresource = "0.1"
 
 [dependencies]
 egui = "0.36"

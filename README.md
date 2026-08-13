@@ -11,7 +11,32 @@ Two uses, one tool:
   camera. Pick a color temperature and a brightness, and the display becomes a
   large, diffuse light source pointed right at you.
 
-Single binary, no installer, nothing to configure before first run.
+One self-contained binary, nothing to configure before first run — installed
+from a package if you want a launcher entry, or copied into place if you don't.
+
+## Installing
+
+Every format below is attached to each [release].
+
+| Platform | Get it |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt install ./fillscreen_<version>_amd64.deb` |
+| Fedora, RHEL, openSUSE | `sudo dnf install ./fillscreen-<version>.x86_64.rpm` |
+| macOS | Open `fillscreen-<version>-<arch>.dmg`, drag the app to Applications |
+| Windows | Run `fillscreen-x86_64-pc-windows-msvc.msi` |
+| Any Unix | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/ophymx/fillscreen/releases/latest/download/fillscreen-installer.sh \| sh` |
+| Windows, PowerShell | `irm https://github.com/ophymx/fillscreen/releases/latest/download/fillscreen-installer.ps1 \| iex` |
+
+`arm64`/`aarch64` builds are there too, for both Linux and Apple Silicon.
+
+The `.deb` and `.rpm` add a launcher entry and icon, so fillscreen turns up in
+your application menu rather than only on `$PATH`. Or skip all of it: download
+the `.tar.xz` for your platform and put the binary wherever you like.
+
+The macOS app isn't code-signed, so the first launch needs **right-click →
+Open** rather than a double-click. After that it opens normally.
+
+[release]: https://github.com/ophymx/fillscreen/releases
 
 ## Building
 
@@ -22,6 +47,36 @@ cargo build --release
 ```
 
 The binary lands at `target/release/fillscreen`. Copy it anywhere.
+
+### Packages
+
+Releases are cut by [dist]: push a `v*` tag and `.github/workflows/release.yml`
+builds every target, writes the installers, and opens the GitHub Release.
+
+dist has no bundle formats of its own, so `.github/workflows/package.yml` runs
+alongside it and builds those with the tool for each one. Anything it uploads
+under an `artifacts-*` name gets attached to the same release. To build them by
+hand:
+
+```sh
+cargo deb            # .deb        -> target/debian/
+cargo generate-rpm   # .rpm        -> target/generate-rpm/
+cargo packager       # .app, .dmg  -> target/packager/   (macOS only)
+```
+
+`assets/` holds what makes them more than a binary in a tarball: the icon, in
+SVG and every raster size the platforms ask for, and the desktop entry. Each
+platform takes the icon from somewhere different — Linux from the installed
+`.desktop` entry, macOS from the `.app` bundle, Windows from a resource
+`build.rs` embeds in the `.exe` itself. The control window sets its Wayland
+`app_id` and X11 `WM_CLASS` to `io.github.ophymx.fillscreen` to match the
+desktop entry; without that the shell shows a nameless generic window next to
+the launcher icon instead of on it.
+
+A Homebrew formula is generated too, but publishing it needs a tap repository;
+set `tap` in `dist-workspace.toml` if you want that.
+
+[dist]: https://github.com/axodotdev/cargo-dist
 
 ## Using it
 
