@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=fillscreen
+GenericName=Solid Color Display
+Comment=Blank a spare monitor, or turn one into a soft key light
+Exec=fillscreen
+Icon=io.github.ophymx.fillscreen
+Terminal=false
+Categories=Utility;
+Keywords=monitor;display;screen;blank;keylight;light;webcam;video;
+StartupNotify=true
+StartupWMClass=io.github.ophymx.fillscreen

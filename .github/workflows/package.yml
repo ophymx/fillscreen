@@ -1,0 +1,116 @@
+# Desktop packages that dist does not build itself.
+#
+# dist ships the binary as an archive, a shell/PowerShell installer, a Homebrew
+# formula and an MSI. This adds the formats that carry desktop integration with
+# them: a .deb and .rpm that drop io.github.ophymx.fillscreen.desktop and the
+# hicolor icons into place, and a .dmg holding a fillscreen.app bundle.
+#
+# dist calls this as a custom job in its "build local artifacts" phase (see
+# local-artifacts-jobs in dist-workspace.toml). Its host job collects
+# every uploaded artifact whose name starts with `artifacts-` and attaches the
+# lot to the GitHub Release, so uploading under that prefix is all it takes to
+# get these onto the release page.
+name: package
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+jobs:
+  package:
+    name: package (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # One platform failing shouldn't cost us the packages for the others.
+      fail-fast: false
+      matrix:
+        include:
+          # Runners deliberately mirror the ones dist picks for these targets,
+          # so every package is built natively and nothing needs a cross
+          # toolchain. Keep in sync with `dist plan`.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+            os: linux
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+            os: linux
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+            os: macos
+          - target: aarch64-apple-darwin
+            runner: macos-14
+            os: macos
+    env:
+      PLAN: ${{ inputs.plan }}
+      # Pinned so a tool release can't quietly change what a package looks
+      # like, and so the cache key above has something to move on.
+      CARGO_DEB_VERSION: "3.7.0"
+      CARGO_GENERATE_RPM_VERSION: "0.21.0"
+      CARGO_PACKAGER_VERSION: "0.11.8"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      # Installed outside ~/.cargo/bin so the cache can't collide with the
+      # rustup-managed binaries already there.
+      - name: Cache packaging tools
+        id: tool-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.package-tools
+          key: package-tools-${{ matrix.runner }}-${{ env.CARGO_DEB_VERSION }}-${{ env.CARGO_GENERATE_RPM_VERSION }}-${{ env.CARGO_PACKAGER_VERSION }}
+
+      - name: Install packaging tools
+        if: steps.tool-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ "${{ matrix.os }}" = "linux" ]; then
+            cargo install --locked --root ~/.package-tools \
+              cargo-deb@"$CARGO_DEB_VERSION" cargo-generate-rpm@"$CARGO_GENERATE_RPM_VERSION"
+          else
+            cargo install --locked --root ~/.package-tools \
+              cargo-packager@"$CARGO_PACKAGER_VERSION"
+          fi
+
+      - name: Put packaging tools on PATH
+        run: echo "$HOME/.package-tools/bin" >> "$GITHUB_PATH"
+
+      # The same profile dist builds with, so the binary inside a package is
+      # the one inside the corresponding archive.
+      - name: Build
+        run: cargo build --profile dist --target ${{ matrix.target }}
+
+      - name: Build .deb and .rpm
+        if: matrix.os == 'linux'
+        run: |
+          mkdir -p packages
+          cargo deb --no-build --profile dist --target ${{ matrix.target }} -o packages
+          cargo generate-rpm --profile dist --target ${{ matrix.target }} -o packages/
+
+      - name: Build .app and .dmg
+        if: matrix.os == 'macos'
+        run: |
+          mkdir -p packages
+          cargo packager --profile dist --target ${{ matrix.target }}
+          # cargo-packager names the image by architecture; the .app inside it
+          # is what users drag out, so only the .dmg is worth uploading. Retag
+          # it with the full triple — every artifact lands in one flat
+          # directory on the release, so the names have to be unique.
+          version="$(echo "$PLAN" | jq -r '.releases[0].app_version')"
+          mv target/packager/*.dmg "packages/fillscreen-${version}-${{ matrix.target }}.dmg"
+
+      - name: List packages
+        run: ls -la packages
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-packages-${{ matrix.target }}
+          path: packages/*
+          if-no-files-found: error

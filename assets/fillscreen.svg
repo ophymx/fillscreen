@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>fillscreen</title>
+  <defs>
+    <!-- The lit panel: a warm key light falling off toward the bezel. -->
+    <radialGradient id="glow" cx="50%" cy="44%" r="62%">
+      <stop offset="0%"   stop-color="#fffdf6"/>
+      <stop offset="55%"  stop-color="#ffeec4"/>
+      <stop offset="100%" stop-color="#ffcf85"/>
+    </radialGradient>
+    <!-- Light spilling past the edge of the screen. -->
+    <radialGradient id="spill" cx="50%" cy="48%" r="50%">
+      <stop offset="60%"  stop-color="#ffd08a" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ffd08a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="256" cy="252" r="256" fill="url(#spill)"/>
+  <rect x="36" y="36" width="440" height="440" rx="86" fill="#1b1d22"/>
+  <rect x="76" y="76" width="360" height="360" rx="52" fill="url(#glow)"/>
+</svg>
